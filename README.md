@@ -12,6 +12,42 @@ Live demo: https://homxh.github.io/haunted-earnings/
 Built with Kiro. It is a static site with no build step: open `index.html` in
 a browser, or serve the repo root with any static file server.
 
+## Offline tests and CI
+
+Start in the repository root. To match CI, use Python 3.12 and Node.js 24.
+
+The validator tests use only the Python standard library. They check the
+local datasets, invalid inputs and the validator's command-line behavior.
+
+```sh
+python3 -B -m unittest discover -s tests
+```
+
+For the dashboard tests, install Playwright and Chromium once while online.
+On Linux systems missing browser libraries, use
+`npx playwright install --with-deps chromium` for the Chromium step, as CI does.
+
+```sh
+cd tests/pwcheck
+npm install --no-package-lock
+npx playwright install chromium
+cd ../..
+```
+
+Run the dashboard suite from the repository root. Playwright intercepts
+requests in offline Chromium and serves local assets, test data and simulated
+errors. No web server is required.
+
+```sh
+node --test tests/pwcheck/dashboard.test.js
+```
+
+The [Offline tests workflow](.github/workflows/ci.yml) runs both suites on
+Ubuntu 24.04 for pushes and pull requests. Open **Actions → Offline tests**
+on GitHub and select a run to see the setup and test logs.
+
+The separate [`npm test` checks](tests/pwcheck/README.md) require a local server.
+
 ## What's in here
 
 | Path | What it is |
