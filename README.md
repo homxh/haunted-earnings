@@ -72,17 +72,41 @@ The [additional Playwright checks](tests/pwcheck/README.md) in
 ## Validate findings
 
 Run the [validator](scripts/validate_data.py) from the repository root with
-Python 3. It checks required fields and record counts offline.
+Python 3. It reads UTF-8 JSON and checks required fields and record counts
+offline.
 
 ```sh
-python3 scripts/validate_data.py                          # Both bundled datasets
-python3 scripts/validate_data.py findings.json            # Findings only
-python3 scripts/validate_data.py findings.json removed.json  # Both custom files
+python3 scripts/validate_data.py [path/to/findings.json [path/to/removed.json]]
 ```
 
-The command prints `OK` for each dataset that passes. It exits with status 0
-on success or 1 on a load or validation error. If findings fail, the command
-stops before checking removed disclosures.
+The script accepts up to two positional paths. It treats `-h`, `--help`
+and `--` as filenames, since it has no flags. Relative paths resolve from
+the current working directory. With zero arguments the script finds both
+bundled files in its repository's `data/` directory.
+
+```sh
+# Validate both bundled datasets
+python3 scripts/validate_data.py
+
+# Validate a custom findings file only
+python3 scripts/validate_data.py findings.json
+
+# Validate custom findings and removed disclosures, in that order
+python3 scripts/validate_data.py "exports/my findings.json" "exports/my removed.json"
+```
+
+The script stops if findings fail. When both files are checked, a nonempty
+`meta.categories` map in the findings file supplies the allowed category
+names for removed disclosures. If the map is absent or empty, the script
+skips that cross-check.
+
+The script prints `OK` to standard output for each dataset that passes
+and exits with status 0 if all requested checks pass. A removed-file
+failure can follow a findings `OK`. Handled load and validation errors
+print `FAIL` to standard output and exit with status 1. Three or more paths
+print the usage line and exit with status 1 before any checks run. Some
+inputs with an unexpected JSON structure, such as a top-level array,
+raise a Python exception and print a traceback to standard error.
 
 ### What passes and fails
 
@@ -121,6 +145,7 @@ Try each edit separately on the example above.
 | --- | --- |
 | `"quote": ""` | `FAIL: ABC a,a: 'quote' missing or empty` |
 | `"numbers_covered": "N/A"` | `FAIL: ABC a,a: 'numbers_covered' is not a list` |
+| `"numbers_covered": [NaN]` | `FAIL: cannot load findings.json: invalid JSON number NaN` |
 
 ## What's in here
 
