@@ -6,7 +6,11 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  validator:
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.12', '3.13', '3.14']
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -14,18 +18,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
-          python-version: '3.12'
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: tests/pwcheck/package.json
-
-      - name: Install Playwright and Chromium
-        working-directory: tests/pwcheck
-        run: |
-          npm install --no-package-lock
-          npx playwright install --with-deps chromium
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          # The coverage version is pinned in this workflow.
+          cache-dependency-path: .github/workflows/ci.yml
 
       - name: Run Python unittests with validator coverage
         run: |
@@ -41,6 +37,24 @@ jobs:
           echo '## Python validator coverage' >> "$GITHUB_STEP_SUMMARY"
           python3 -m coverage report --format=markdown --show-missing | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
+
+  dashboard:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/pwcheck/package.json
+
+      - name: Install Playwright and Chromium
+        working-directory: tests/pwcheck
+        run: |
+          npm install --no-package-lock
+          npx playwright install --with-deps chromium
 
       - name: Run dashboard tests
         run: node --test tests/pwcheck/dashboard.test.js
