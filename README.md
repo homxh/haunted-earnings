@@ -56,6 +56,59 @@ on GitHub and select a run to see the setup and test logs.
 
 The separate [`npm test` checks](tests/pwcheck/README.md) require a local server.
 
+## Validate findings
+
+Run the [validator](scripts/validate_data.py) from the repository root with
+Python 3. It checks required fields and record counts offline.
+
+```sh
+python3 scripts/validate_data.py                          # Both bundled datasets
+python3 scripts/validate_data.py findings.json            # Findings only
+python3 scripts/validate_data.py findings.json removed.json  # Both custom files
+```
+
+The command prints `OK` for each dataset that passes. It exits with status 0
+on success or 1 on a load or validation error. If findings fail, the command
+stops before checking removed disclosures.
+
+### What passes and fails
+
+Save this passing example as `findings.json` in the repository root and run
+the findings-only command above.
+
+```json
+{
+  "meta": {"display_tickers": 1, "display_findings": 1},
+  "tickers": [{
+    "ticker": "ABC",
+    "display_count": 1,
+    "findings": [{
+      "claim_ids": ["a", "a"],
+      "filing_date": "2025-02-29",
+      "finding": "Lease renewed",
+      "category": "leases",
+      "quote": "Our lease was renewed.",
+      "accession": "sample",
+      "char_offset": 0,
+      "numbers_covered": [10, "N/A", null]
+    }]
+  }]
+}
+```
+
+The [validator tests](tests/test_validate_data.py) cover these behaviors
+for both current and removed disclosures. Duplicate `claim_ids` appear in
+diagnostics as `a,a`. The validator ignores `filing_date`, even for an
+impossible date like February 29, 2025. It checks that `numbers_covered`
+is a list but allows non-numeric entries.
+
+Try each edit separately on the example above.
+
+| Replace one field with | Expected diagnostic |
+| --- | --- |
+| `"quote": ""` | `FAIL: ABC a,a: 'quote' missing or empty` |
+| `"numbers_covered": "N/A"` | `FAIL: ABC a,a: 'numbers_covered' is not a list` |
+
 ## What's in here
 
 | Path | What it is |
