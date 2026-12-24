@@ -20,7 +20,8 @@ The dashboard reads `data/findings.json` and `data/removed.json` directly.
 The [project notes](.kiro/steering/product.md) identify DomSect Extract API
 as the upstream extraction pipeline. This repository contains no exporter
 or script to regenerate these files. Run `python3 scripts/validate_data.py`
-to check both datasets against the [data rules](data/DATA-README.md).
+to check both datasets. See the [export schema and example](data/DATA-README.md#export-schema)
+for field types, validation requirements and dashboard dependencies.
 
 ## Offline tests and CI
 
@@ -85,7 +86,7 @@ stops before checking removed disclosures.
 
 ### What passes and fails
 
-Save this passing example as `findings.json` in the repository root and run
+Save this validator-only example as `findings.json` in the repository root and run
 the findings-only command above.
 
 ```json

@@ -9,11 +9,96 @@ consolidated from the trimmed per-ticker files of the Gate 2 sample run.
   23 ticker pairs, 92 calls, 2,001 claims verified with 0 digital errors.
 - **Coverage**: Q3 2026 10-Q vs prior-quarter 10-Q, quarter-over-quarter
   footnote / MD&A diffs.
-- **Per finding**: `finding` text, `category`, `section`, `claim_ids`,
-  verbatim `quote`, `accession`, `char_offset`, `numbers_covered`,
-  `numbers_missing`.
-- **Per ticker**: analyst name, claims counts, `findings_scored`,
-  `removed_deduped`, `display_count`.
+
+## Export schema
+
+Both files contain a JSON object with two required fields, `meta` (object)
+and `tickers` (array of objects). Types below describe the bundled exports.
+**Required** means the [validator](../scripts/validate_data.py) checks the
+field or relies on its presence. **Optional** means it can be omitted for
+validation. The [dashboard](../assets/app.js) also needs a string `ticker`
+for each symbol and `meta.categories` in `findings.json` for filtering.
+
+### Metadata and ticker records
+
+| File | Field | JSON type | Required | Meaning |
+| --- | --- | --- | --- | --- |
+| Both | `tickers[].findings` | array of objects | Yes | Records for one ticker |
+| Both | `tickers[].ticker` | string | No | Symbol used for navigation and search |
+| Both | `meta.project`, `meta.source`, `meta.note` | string | No | Project, run and dataset notes |
+| Findings | `meta.display_tickers` | integer | Yes | Length of `tickers` |
+| Findings | `meta.display_findings` | integer | Yes | Sum of all findings array lengths |
+| Findings | `tickers[].display_count` | integer | Yes | Length of this ticker's findings array |
+| Findings | `meta.categories` | object | No | Category names mapped to integer display counts |
+| Findings | `meta.full_findings_scored`, `meta.full_pairs` | integer | No | Scored findings and filing pairs in the full run |
+| Findings | `meta.coverage`, `meta.full_source_file`, `meta.disclaimer` | string | No | Period, source reference and research notice |
+| Findings | `tickers[].analyst` | string | No | Analyst label |
+| Findings | `tickers[].claims_current`, `tickers[].claims_prior`, `tickers[].claims_total` | integer | No | Claim counts by quarter and combined |
+| Findings | `tickers[].findings_scored`, `tickers[].removed_deduped` | integer | No | Scored and deduplicated removed counts |
+| Removed | `tickers[].removed_count` | integer | Yes | Length of this ticker's findings array |
+| Removed | `meta.removed_findings` | integer | Yes | Sum of all removed findings array lengths |
+| Removed | `meta.no_counterpart` | integer | Yes | Records with explicit `closest_current: null` |
+| Removed | `meta.unjoined` | integer | No | Records without a quote join |
+
+Empty arrays are valid with matching totals. Each duplicate record counts
+separately. The validator compares counts by equality without checking
+their types. When checking both files, the CLI uses a nonempty
+`meta.categories` from `findings.json` to check removed category names only.
+
+### Each record in `tickers[].findings`
+
+| File | Field | JSON type | Required | Meaning or check |
+| --- | --- | --- | --- | --- |
+| Both | `finding` | string | Yes | Nonblank disclosure summary |
+| Both | `category` | string | Yes | Nonblank classification |
+| Both | `quote` | string | Yes | Nonblank verbatim filing excerpt |
+| Both | `accession` | string | Yes | Nonblank SEC filing identifier |
+| Both | `char_offset` | integer | Yes | Character position. Booleans fail. No range check. |
+| Both | `numbers_covered` | array of strings | Yes | Figures shown in the dashboard. Only the array type is checked. |
+| Both | `section` | string | No | Filing section |
+| Both | `claim_ids` | array of strings | No | Diagnostic IDs. Missing or empty arrays fall back to the record index. |
+| Findings | `numbers_missing` | array of strings | No | Figures missing from coverage |
+| Findings | `quote_source` | string | No | Bundled values are `claim` and `sliced_text` |
+| Findings | `quote_claim_id` | string or null | No | Claim associated with the quote |
+| Findings | `supporting_quotes` | array of objects | No | Additional excerpts, sometimes an empty array |
+| Removed | `closest_current` | object or null | Yes | Explicit null for a true ghost, otherwise a match with a nonblank string `finding` |
+
+Each bundled supporting quote has string fields `quote`, `accession` and
+`section`, an integer `char_offset` and optionally `part_offsets` (array of
+integers). The validator skips these objects. A non-null `closest_current`
+can also include `similarity` (number) and `numbers_equal` (boolean).
+The [tests](../tests/test_validate_data.py) also cover ignored extra fields
+such as `filing_date` and repeated claim IDs.
+
+### Example findings.json
+
+This synthetic example includes the category map and ticker used by the dashboard.
+
+```json
+{
+  "meta": {
+    "display_tickers": 1,
+    "display_findings": 1,
+    "categories": {"leases": 1},
+    "disclaimer": "For research use only."
+  },
+  "tickers": [{
+    "ticker": "ABC",
+    "display_count": 1,
+    "findings_scored": 1,
+    "findings": [{
+      "finding": "The lease was extended by 3 years.",
+      "category": "leases",
+      "section": "notes",
+      "claim_ids": ["ABC-1-01"],
+      "quote": "We extended the lease by 3 years.",
+      "accession": "0000000000-26-000001",
+      "char_offset": 0,
+      "numbers_covered": ["3"]
+    }]
+  }]
+}
+```
 
 ## Display set vs full set
 
