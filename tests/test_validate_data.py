@@ -34,6 +34,45 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(validate_data.validate(self.current), [])
         self.assertEqual(validate_data.validate_removed(self.removed, {"leases"}), [])
 
+    def test_empty_findings_with_zero_counts(self):
+        self.current["tickers"][0].update(findings=[], display_count=0)
+        self.current["meta"].update(display_findings=0, categories={})
+        self.removed["tickers"][0].update(findings=[], removed_count=0)
+        self.removed["meta"].update(removed_findings=0, no_counterpart=0)
+        self.assertEqual(validate_data.validate(self.current), [])
+        self.assertEqual(validate_data.validate_removed(self.removed), [])
+
+    def test_duplicate_claim_ids_are_preserved_in_diagnostics(self):
+        for record, data, validate, location in [
+            (self.finding, self.current, validate_data.validate, "ABC a,a"),
+            (self.ghost, self.removed, validate_data.validate_removed, "ABC a,a (removed)"),
+        ]:
+            with self.subTest(location=location):
+                record["claim_ids"] = ["a", "a"]
+                self.assertEqual(validate(data), [])
+                record["quote"] = ""
+                self.assertEqual(validate(data), [f"{location}: 'quote' missing or empty"])
+
+    def test_malformed_filing_date_is_ignored_as_extra_metadata(self):
+        # Neither dataset requires a filing date.
+        for date in ("2025-02-29", "not-a-date"):
+            with self.subTest(date=date):
+                self.finding["filing_date"] = date
+                self.ghost["filing_date"] = date
+                self.assertEqual(validate_data.validate(self.current), [])
+                self.assertEqual(validate_data.validate_removed(self.removed), [])
+
+    def test_non_numeric_claim_values_only_require_a_list(self):
+        for record, data, validate, location in [
+            (self.finding, self.current, validate_data.validate, "ABC a,b"),
+            (self.ghost, self.removed, validate_data.validate_removed, "ABC a,b (removed)"),
+        ]:
+            with self.subTest(location=location):
+                record["numbers_covered"] = [10, "N/A", None]
+                self.assertEqual(validate(data), [])
+                record["numbers_covered"] = "N/A"
+                self.assertEqual(validate(data), [f"{location}: 'numbers_covered' is not a list"])
+
     def test_invalid_containers(self):
         for validate in (validate_data.validate, validate_data.validate_removed):
             with self.subTest(validator=validate.__name__):
