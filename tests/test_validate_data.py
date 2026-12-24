@@ -1,0 +1,107 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts import validate_data
+
+
+class ValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.finding = {
+            "claim_ids": ["a", "b"],
+            "finding": "Lease renewed",
+            "category": "leases",
+            "quote": "Our lease was renewed.",
+            "accession": "sample",
+            "char_offset": 0,
+            "numbers_covered": [],
+        }
+        self.current = {
+            "meta": {"display_tickers": 1, "display_findings": 1, "categories": {"leases": 1}},
+            "tickers": [{"ticker": "ABC", "display_count": 1, "findings": [self.finding]}],
+        }
+        self.ghost = dict(self.finding, closest_current=None)
+        self.match = dict(self.finding, closest_current={"finding": "New terms"})
+        self.removed = {
+            "meta": {"removed_findings": 2, "no_counterpart": 1},
+            "tickers": [{"ticker": "ABC", "removed_count": 2, "findings": [self.ghost, self.match]}],
+        }
+
+    def test_valid_records_and_counterparts(self):
+        self.assertEqual(validate_data.validate(self.current), [])
+        self.assertEqual(validate_data.validate_removed(self.removed, {"leases"}), [])
+
+    def test_invalid_containers(self):
+        for validate in (validate_data.validate, validate_data.validate_removed):
+            with self.subTest(validator=validate.__name__):
+                self.assertIn("'tickers'", validate({})[0])
+                errors = validate({"tickers": [{"ticker": "ABC", "findings": {}}]})
+                self.assertIn("ABC", errors[0])
+                self.assertIn("'findings'", errors[0])
+
+    def test_field_errors_identify_claims_or_fallback_index(self):
+        for record, data, validate, location in [
+            (self.finding, self.current, validate_data.validate, "ABC a,b"),
+            (self.ghost, self.removed, validate_data.validate_removed, "ABC index 0 (removed)"),
+        ]:
+            with self.subTest(location=location):
+                if record is self.ghost:
+                    del record["claim_ids"]
+                record.update(finding="", quote="  ", category=None, char_offset=True, numbers_covered=5)
+                del record["accession"]
+                errors = validate(data)
+                self.assertEqual(len(errors), 6)
+                for field in ("finding", "quote", "category", "accession", "char_offset", "numbers_covered"):
+                    self.assertTrue(any(f"{location}: '{field}'" in error for error in errors), errors)
+
+    def test_inconsistent_counts_are_reported_together(self):
+        self.current["tickers"][0]["display_count"] = 2
+        self.current["meta"].update(display_tickers=0, display_findings=0)
+        self.removed["tickers"][0]["removed_count"] = 0
+        self.removed["meta"].update(removed_findings=1, no_counterpart=2)
+        errors = validate_data.validate(self.current) + validate_data.validate_removed(self.removed)
+        for field in ("display_count", "display_tickers", "display_findings",
+                      "removed_count", "removed_findings", "no_counterpart"):
+            self.assertIn(field, "\n".join(errors))
+
+    def test_missing_and_blank_counterparts(self):
+        del self.ghost["closest_current"]
+        self.match["closest_current"]["finding"] = " "
+        errors = validate_data.validate_removed(self.removed)
+        self.assertIn("'closest_current' key missing", errors[0])
+        self.assertIn("non-empty 'finding'", errors[1])
+
+    def run_cli(self, *paths, expected=0):
+        result = subprocess.run(
+            [sys.executable, validate_data.__file__, *paths], capture_output=True, text=True
+        )
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        return result.stdout
+
+    def test_default_cli_checks_both_shipped_datasets(self):
+        output = self.run_cli()
+        self.assertIn("findings", output)
+        self.assertIn("removed disclosures", output)
+
+    def test_cli_custom_paths_and_category_cross_check(self):
+        with tempfile.TemporaryDirectory() as directory:
+            current = Path(directory) / "current.json"
+            removed = Path(directory) / "removed.json"
+            current.write_text(json.dumps(self.current))
+            self.assertEqual(self.run_cli(current).splitlines(), ["OK: 1 tickers, 1 findings"])
+            self.ghost["category"] = "other"
+            removed.write_text(json.dumps(self.removed))
+            output = self.run_cli(current, removed, expected=1)
+            self.assertIn("category 'other' not in findings.json categories", output)
+
+    def test_cli_read_and_validation_failures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "input.json"
+            self.assertIn("FAIL: cannot load", self.run_cli(path, expected=1))
+            path.write_text("{")
+            self.assertIn("FAIL: cannot load", self.run_cli(validate_data.DEFAULT, path, expected=1))
+            path.write_text("{}")
+            self.assertIn("1 problem(s)", self.run_cli(path, expected=1))
