@@ -103,6 +103,16 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(validate_data.validate(self.current), [])
         self.assertEqual(validate_data.validate_removed(self.removed), [])
 
+    def test_non_string_claim_ids_use_record_index_for_diagnostics(self):
+        self.finding.update(claim_ids=[1], quote="")
+        self.match.update(claim_ids=["a", 1], quote="")
+        self.assertEqual(validate_data.validate(self.current), [
+            "ABC index 0: 'quote' missing or empty",
+        ])
+        self.assertEqual(validate_data.validate_removed(self.removed), [
+            "ABC index 1 (removed): 'quote' missing or empty",
+        ])
+
     def test_duplicate_claim_ids_are_preserved_in_diagnostics(self):
         for record, data, validate, location in [
             (self.finding, self.current, validate_data.validate, "ABC a,a"),
