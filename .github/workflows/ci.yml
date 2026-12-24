@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/pwcheck/package.json
 
       - name: Install Playwright and Chromium
         working-directory: tests/pwcheck
@@ -25,8 +27,20 @@ jobs:
           npm install --no-package-lock
           npx playwright install --with-deps chromium
 
-      - name: Run Python unittests
-        run: python3 -B -m unittest discover -s tests
+      - name: Run Python unittests with validator coverage
+        run: |
+          python3 -m pip install coverage==7.10.7
+          # Include the CLI processes launched by the validator tests.
+          cat > .coveragerc <<'EOF'
+          [run]
+          source = scripts
+          patch = subprocess
+          EOF
+          python3 -B -m coverage run -m unittest discover -s tests
+          python3 -m coverage combine
+          echo '## Python validator coverage' >> "$GITHUB_STEP_SUMMARY"
+          python3 -m coverage report --format=markdown --show-missing | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
 
       - name: Run dashboard tests
         run: node --test tests/pwcheck/dashboard.test.js
