@@ -107,9 +107,13 @@ def validate_removed(data, categories=None):
     return errors
 
 
+def _reject_nonfinite(token):
+    raise ValueError(f"invalid JSON number {token}")
+
+
 def load(path):
     try:
-        return json.loads(path.read_text(encoding="utf-8")), None
+        return json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_nonfinite), None
     except (OSError, ValueError) as e:
         return None, f"FAIL: cannot load {path}: {e}"
 

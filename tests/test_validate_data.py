@@ -237,6 +237,16 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(success, "OK: 1 tickers, 1 findings")
             self.assertTrue(failure.startswith(f"FAIL: cannot load {missing}:"), failure)
 
+    def test_cli_rejects_non_finite_json_numbers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "current.json"
+            for token in ("NaN", "Infinity", "-Infinity"):
+                with self.subTest(token=token):
+                    self.finding["numbers_covered"] = [float(token)]
+                    path.write_text(json.dumps(self.current, allow_nan=True))
+                    output = self.run_cli(path, expected=1)
+                    self.assertIn(f"FAIL: cannot load {path}: invalid JSON number {token}", output)
+
     def test_cli_empty_findings_file(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "empty.json"

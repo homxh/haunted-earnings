@@ -64,6 +64,27 @@ test('ticker detail groups findings and toggles verbatim source evidence', async
   assert.equal(await card.locator('blockquote').count(), 0);
 });
 
+test('current and removed figures keep zero, signs and exact decimal precision', async t => {
+  const amounts = ['0.00', '-0.005', '1.005', '9007199254740993.01'];
+  const record = { ...lease, numbers_covered: amounts };
+  const page = await dashboard(t, '#/ABC', {
+    findings: {
+      ...current,
+      tickers: [{ ...current.tickers[0], findings: [record, debt] }],
+    },
+    graveyard: {
+      tickers: [{ ticker: 'ABC', findings: [{ ...record, closest_current: null }] }],
+    },
+  });
+  const card = page.locator('#detail .finding').filter({ hasText: lease.finding });
+  await card.waitFor();
+  assert.deepEqual(await card.locator('.numbers li').allTextContents(), amounts);
+
+  await page.goto(origin + '/#/graveyard');
+  await page.locator('#graveyard').waitFor();
+  assert.deepEqual(await page.locator('#graveyard .numbers li').allTextContents(), amounts);
+});
+
 test('deep links combine case-insensitive search with a category and clear resets the grid', async t => {
   const page = await dashboard(t, '#/?q=INCREASED&cat=leases');
   await page.locator('#results').waitFor();
