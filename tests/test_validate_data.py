@@ -81,6 +81,28 @@ class ValidationTests(unittest.TestCase):
             "ABC a,b (removed): 'quote' missing or empty",
         ])
 
+    def test_counts_include_exact_duplicate_records_and_ghosts(self):
+        current_ticker = self.current["tickers"][0]
+        current_ticker["findings"].append(dict(self.finding))
+        removed_ticker = self.removed["tickers"][0]
+        removed_ticker["findings"].append(dict(self.ghost))
+
+        self.assertEqual(validate_data.validate(self.current), [
+            "ABC: display_count 1 != 2 findings",
+            "meta: display_findings 1 != sum 2",
+        ])
+        self.assertEqual(validate_data.validate_removed(self.removed), [
+            "ABC: removed_count 2 != 3 findings",
+            "removed meta: removed_findings 2 != sum 3",
+            "removed meta: no_counterpart 1 != 2 null closest_current",
+        ])
+
+        current_ticker["display_count"] = self.current["meta"]["display_findings"] = 2
+        removed_ticker["removed_count"] = self.removed["meta"]["removed_findings"] = 3
+        self.removed["meta"]["no_counterpart"] = 2
+        self.assertEqual(validate_data.validate(self.current), [])
+        self.assertEqual(validate_data.validate_removed(self.removed), [])
+
     def test_duplicate_claim_ids_are_preserved_in_diagnostics(self):
         for record, data, validate, location in [
             (self.finding, self.current, validate_data.validate, "ABC a,a"),

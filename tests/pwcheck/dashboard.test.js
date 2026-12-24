@@ -25,7 +25,7 @@ let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
-async function dashboard(t, hash = '', failedPath = '') {
+async function dashboard(t, hash = '', { findings = current, graveyard = removed, failedPath = '' } = {}) {
   const page = await browser.newPage({ offline: true });
   t.after(() => page.close());
   page.setDefaultTimeout(5000);
@@ -34,8 +34,8 @@ async function dashboard(t, hash = '', failedPath = '') {
     if (url.origin !== origin) return route.abort();
     if (url.pathname === failedPath) return route.fulfill({ status: 503 });
     switch (url.pathname) {
-      case '/data/findings.json': return route.fulfill({ json: current });
-      case '/data/removed.json': return route.fulfill({ json: removed });
+      case '/data/findings.json': return route.fulfill({ json: findings });
+      case '/data/removed.json': return route.fulfill({ json: graveyard });
       case '/': return route.fulfill({ path: path.join(root, 'index.html') });
       case '/assets/style.css':
       case '/assets/app.js':
@@ -76,6 +76,30 @@ test('deep links combine case-insensitive search with a category and clear reset
   assert.equal(await page.inputValue('#search'), '');
 });
 
+test('timestamp searches round-trip a UTC offset and show verbatim date/time evidence', async t => {
+  const timestamp = '2024-02-29T23:45:00+05:30';
+  const datedLease = {
+    ...lease,
+    finding: `Lease renewed at ${timestamp}`,
+    quote: `Renewed at | ${timestamp}\nEffective date | 2024-03-01`,
+  };
+  const page = await dashboard(t, '', { findings: {
+    ...current,
+    tickers: [{ ...current.tickers[0], findings: [datedLease, debt] }],
+  } });
+  await page.locator('#ticker-grid').waitFor();
+  await page.fill('#search', timestamp);
+  await page.locator('#results').waitFor();
+  assert.equal(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('q'), timestamp);
+
+  await page.reload();
+  await page.locator('#results').waitFor();
+  assert.equal(await page.inputValue('#search'), timestamp);
+  assert.deepEqual(await page.locator('#results .finding-text').allTextContents(), [datedLease.finding]);
+  await page.locator('#results .expand').click();
+  assert.equal(await page.locator('#results blockquote').textContent(), datedLease.quote);
+});
+
 test('Graveyard distinguishes missing counterparts from current matches', async t => {
   const page = await dashboard(t, '#/graveyard');
   await page.locator('#graveyard').waitFor();
@@ -84,9 +108,26 @@ test('Graveyard distinguishes missing counterparts from current matches', async 
   assert.equal(await page.locator('.afterlife .finding-text').textContent(), 'Interest decreased');
 });
 
+test('Graveyard keeps separate source records with shared claim IDs in input order', async t => {
+  const records = [
+    { finding: 'Lease renewal in March', quote: 'Renewed 2026-03-15', char_offset: 200 },
+    { finding: 'Lease renewal in January', quote: 'Renewed 2026-01-15', char_offset: 10 },
+    { finding: 'Lease renewal in February', quote: 'Renewed 2026-02-15', char_offset: 100 },
+  ].map(record => ({ ...lease, claim_ids: ['a'], closest_current: null, ...record }));
+  const page = await dashboard(t, '#/graveyard?q=renewal', { graveyard: {
+    tickers: [{ ticker: 'ABC', removed_count: 3, findings: records }],
+  } });
+  await page.locator('#graveyard').waitFor();
+
+  assert.equal(await page.textContent('#result-count'), '3 removed disclosures of 3');
+  const cards = page.locator('#graveyard .grave');
+  assert.deepEqual(await cards.locator('.finding-text').allTextContents(), records.map(record => record.finding));
+  assert.deepEqual(await cards.locator('blockquote').allTextContents(), records.map(record => record.quote));
+});
+
 for (const [hash, file] of [['#/', 'findings.json'], ['#/graveyard', 'removed.json']]) {
   test(`reports a failed load of ${file}`, async t => {
-    const page = await dashboard(t, hash, '/data/' + file);
+    const page = await dashboard(t, hash, { failedPath: '/data/' + file });
     await page.locator('#error').waitFor();
     assert.ok((await page.textContent('#error')).includes(`data/${file} (HTTP 503)`));
   });
