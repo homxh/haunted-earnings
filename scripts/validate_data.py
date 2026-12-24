@@ -31,7 +31,7 @@ def validate(data):
         total += len(findings)
         for i, f in enumerate(findings):
             ids = f.get("claim_ids")
-            cid = ",".join(ids) if isinstance(ids, list) and ids else f"index {i}"
+            cid = ",".join(map(str, ids)) if isinstance(ids, list) and ids else f"index {i}"
             where = f"{sym} {cid}"
             for key in REQUIRED_STR:
                 v = f.get(key)
@@ -72,7 +72,7 @@ def validate_removed(data, categories=None):
         total += len(findings)
         for i, f in enumerate(findings):
             ids = f.get("claim_ids")
-            cid = ",".join(ids) if isinstance(ids, list) and ids else f"index {i}"
+            cid = ",".join(map(str, ids)) if isinstance(ids, list) and ids else f"index {i}"
             where = f"{sym} {cid} (removed)"
             for key in REQUIRED_STR:
                 v = f.get(key)
