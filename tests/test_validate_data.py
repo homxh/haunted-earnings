@@ -34,6 +34,14 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(validate_data.validate(self.current), [])
         self.assertEqual(validate_data.validate_removed(self.removed, {"leases"}), [])
 
+    def test_empty_ticker_lists_with_zero_totals(self):
+        self.assertEqual(validate_data.validate({
+            "tickers": [], "meta": {"display_tickers": 0, "display_findings": 0},
+        }), [])
+        self.assertEqual(validate_data.validate_removed({
+            "tickers": [], "meta": {"removed_findings": 0, "no_counterpart": 0},
+        }), [])
+
     def test_empty_findings_with_zero_counts(self):
         self.current["tickers"][0].update(findings=[], display_count=0)
         self.current["meta"].update(display_findings=0, categories={})
@@ -127,6 +135,18 @@ class ValidationTests(unittest.TestCase):
                 for field in ("finding", "quote", "category", "accession", "char_offset", "numbers_covered"):
                     self.assertTrue(any(f"{location}: '{field}'" in error for error in errors), errors)
 
+    def test_empty_claim_ids_use_record_index_for_missing_fields(self):
+        self.finding["claim_ids"] = []
+        del self.finding["char_offset"]
+        self.match["claim_ids"] = []
+        del self.match["numbers_covered"]
+        self.assertEqual(validate_data.validate(self.current), [
+            "ABC index 0: 'char_offset' is not an integer",
+        ])
+        self.assertEqual(validate_data.validate_removed(self.removed), [
+            "ABC index 1 (removed): 'numbers_covered' is not a list",
+        ])
+
     def test_inconsistent_counts_are_reported_together(self):
         self.current["tickers"][0]["display_count"] = 2
         self.current["meta"].update(display_tickers=0, display_findings=0)
@@ -136,6 +156,15 @@ class ValidationTests(unittest.TestCase):
         for field in ("display_count", "display_tickers", "display_findings",
                       "removed_count", "removed_findings", "no_counterpart"):
             self.assertIn(field, "\n".join(errors))
+
+    def test_malformed_counterparts_do_not_count_as_ghosts(self):
+        for counterpart in ([], {}, {"finding": 42}):
+            with self.subTest(counterpart=counterpart):
+                self.match["closest_current"] = counterpart
+                self.assertEqual(validate_data.validate_removed(self.removed), [
+                    "ABC a,b (removed): 'closest_current' must be null or an object "
+                    "with non-empty 'finding'",
+                ])
 
     def test_missing_and_blank_counterparts(self):
         del self.ghost["closest_current"]
