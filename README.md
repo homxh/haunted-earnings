@@ -9,8 +9,10 @@ Live demo: https://homxh.github.io/haunted-earnings/
 
 ## Quick start
 
-Built with Kiro. It is a static site with no build step: open `index.html` in
-a browser, or serve the repo root with any static file server.
+Built with Kiro. The static site has no build step. Serve the repository
+root over HTTP so the browser can fetch both JSON datasets. For example,
+run `python3 -m http.server 8123 --bind 127.0.0.1` and open
+http://127.0.0.1:8123/.
 
 ## Data source and export
 
@@ -24,16 +26,8 @@ to check both datasets against the [data rules](data/DATA-README.md).
 
 Start in the repository root. To match CI, use Python 3.12 and Node.js 24.
 
-The validator tests use only the Python standard library. They check the
-local datasets, invalid inputs and the validator's command-line behavior.
-
-```sh
-python3 -B -m unittest discover -s tests
-```
-
-For the dashboard tests, install Playwright and Chromium once while online.
-On Linux systems missing browser libraries, use
-`npx playwright install --with-deps chromium` for the Chromium step, as CI does.
+The validator tests use only the Python standard library. For the dashboard
+tests, install Playwright and Chromium once while online.
 
 ```sh
 cd tests/pwcheck
@@ -42,19 +36,37 @@ npx playwright install chromium
 cd ../..
 ```
 
-Run the dashboard suite from the repository root. Playwright intercepts
-requests in offline Chromium and serves local assets, test data and simulated
-errors. No web server is required.
+### Run the full offline suite
+
+Run both suites from the repository root. Playwright serves local assets
+and test data in offline Chromium, so you don't need a web server.
 
 ```sh
-node --test tests/pwcheck/dashboard.test.js
+python3 -B -m unittest discover -s tests && node --test tests/pwcheck/dashboard.test.js
 ```
 
-The [Offline tests workflow](.github/workflows/ci.yml) runs both suites on
-Ubuntu 24.04 for pushes and pull requests. Open **Actions → Offline tests**
-on GitHub and select a run to see the setup and test logs.
+The [Offline tests workflow](.github/workflows/ci.yml) runs both suites
+and reports Python coverage on pushes and pull requests.
 
-The separate [`npm test` checks](tests/pwcheck/README.md) require a local server.
+### Run one test file
+
+| Test file | Command from the repository root |
+| --- | --- |
+| Validator (`tests/test_validate_data.py`) | `python3 -B -m unittest discover -s tests -p 'test_validate_data.py'` |
+| Dashboard (`tests/pwcheck/dashboard.test.js`) | `node --test tests/pwcheck/dashboard.test.js` |
+
+The [additional Playwright checks](tests/pwcheck/README.md) in
+`tests/pwcheck/check.js` require a local server. Run them separately.
+
+### Troubleshooting
+
+- **Python reports `Ran 0 tests`.** Run discovery from the repository root
+  with `-s tests` so Python searches the test directory.
+- **Cannot find module `playwright`.** Run `npm install --no-package-lock`
+  in `tests/pwcheck`, where the package manifest lives.
+- **Chromium executable missing.** Run `npx playwright install chromium`
+  in `tests/pwcheck`. For missing Linux libraries, run
+  `npx playwright install --with-deps chromium` there, as CI does.
 
 ## Validate findings
 
