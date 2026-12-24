@@ -111,6 +111,9 @@ def load(path):
 
 
 def main():
+    if len(sys.argv) > 3:
+        print("Usage: python3 scripts/validate_data.py [path/to/findings.json [path/to/removed.json]]")
+        return 1
     path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT
     if len(sys.argv) > 2:
         rpath = Path(sys.argv[2])

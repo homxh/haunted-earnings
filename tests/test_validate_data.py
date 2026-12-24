@@ -218,6 +218,30 @@ class ValidationTests(unittest.TestCase):
             output = self.run_cli(current, removed, expected=1)
             self.assertIn("category 'other' not in findings.json categories", output)
 
+    def test_cli_missing_removed_file_after_valid_findings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            current = Path(directory) / "current.json"
+            current.write_text(json.dumps(self.current))
+            missing = Path(directory) / "missing.json"
+            success, failure = self.run_cli(current, missing, expected=1).splitlines()
+            self.assertEqual(success, "OK: 1 tickers, 1 findings")
+            self.assertTrue(failure.startswith(f"FAIL: cannot load {missing}:"), failure)
+
+    def test_cli_empty_findings_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "empty.json"
+            path.touch()
+            output = self.run_cli(path, expected=1)
+            self.assertIn(f"FAIL: cannot load {path}: Expecting value", output)
+            self.assertNotIn("OK:", output)
+
+    def test_cli_rejects_extra_path_before_validation(self):
+        output = self.run_cli(
+            validate_data.DEFAULT, validate_data.DEFAULT_REMOVED, "extra.json", expected=1
+        )
+        self.assertIn("Usage: python3 scripts/validate_data.py", output)
+        self.assertNotIn("OK:", output)
+
     def test_cli_read_and_validation_failures(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "input.json"
