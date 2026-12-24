@@ -12,6 +12,14 @@ Live demo: https://homxh.github.io/haunted-earnings/
 Built with Kiro. It is a static site with no build step: open `index.html` in
 a browser, or serve the repo root with any static file server.
 
+## Data source and export
+
+The dashboard reads `data/findings.json` and `data/removed.json` directly.
+The [project notes](.kiro/steering/product.md) identify DomSect Extract API
+as the upstream extraction pipeline. This repository contains no exporter
+or script to regenerate these files. Run `python3 scripts/validate_data.py`
+to check both datasets against the [data rules](data/DATA-README.md).
+
 ## Offline tests and CI
 
 Start in the repository root. To match CI, use Python 3.12 and Node.js 24.

@@ -42,6 +42,37 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(validate_data.validate(self.current), [])
         self.assertEqual(validate_data.validate_removed(self.removed), [])
 
+    def test_empty_findings_still_check_ticker_and_meta_counts(self):
+        self.current["tickers"][0]["findings"] = []
+        self.removed["tickers"][0]["findings"] = []
+        self.assertEqual(validate_data.validate(self.current), [
+            "ABC: display_count 1 != 0 findings",
+            "meta: display_findings 1 != sum 0",
+        ])
+        self.assertEqual(validate_data.validate_removed(self.removed), [
+            "ABC: removed_count 2 != 0 findings",
+            "removed meta: removed_findings 2 != sum 0",
+            "removed meta: no_counterpart 1 != 0 null closest_current",
+        ])
+
+    def test_records_sharing_claim_ids_are_validated_independently(self):
+        ticker = self.current["tickers"][0]
+        ticker["findings"].append(dict(self.finding, quote=""))
+        ticker["display_count"] = 2
+        self.current["meta"].update(display_findings=2, categories={"leases": 2})
+        # The removed fixtures already share the same claim IDs.
+        self.match["quote"] = ""
+        self.finding["accession"] = ""
+        self.ghost["accession"] = ""
+        self.assertCountEqual(validate_data.validate(self.current), [
+            "ABC a,b: 'accession' missing or empty",
+            "ABC a,b: 'quote' missing or empty",
+        ])
+        self.assertCountEqual(validate_data.validate_removed(self.removed), [
+            "ABC a,b (removed): 'accession' missing or empty",
+            "ABC a,b (removed): 'quote' missing or empty",
+        ])
+
     def test_duplicate_claim_ids_are_preserved_in_diagnostics(self):
         for record, data, validate, location in [
             (self.finding, self.current, validate_data.validate, "ABC a,a"),
