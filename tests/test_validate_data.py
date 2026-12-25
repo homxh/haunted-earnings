@@ -237,6 +237,53 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(success, "OK: 1 tickers, 1 findings")
             self.assertTrue(failure.startswith(f"FAIL: cannot load {missing}:"), failure)
 
+    def test_cli_directory_as_findings_stops_before_removed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = self.run_cli(directory, validate_data.DEFAULT_REMOVED, expected=1)
+            self.assertTrue(output.startswith(f"FAIL: cannot load {directory}:"), output)
+            self.assertEqual(len(output.splitlines()), 1)
+
+    def test_cli_utf8_findings_and_invalid_encodings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "current.json"
+            self.finding["quote"] = "Café 租約"
+            payload = json.dumps(self.current, ensure_ascii=False).encode("utf-8")
+            path.write_bytes(payload)
+            self.assertEqual(self.run_cli(path).strip(), "OK: 1 tickers, 1 findings")
+
+            for content, reason in (
+                (b"\xef\xbb\xbf" + payload, "Unexpected UTF-8 BOM"),
+                (payload.replace(b"Caf", b"\xff"), "utf-8"),
+            ):
+                with self.subTest(reason=reason):
+                    path.write_bytes(content)
+                    output = self.run_cli(path, expected=1)
+                    self.assertIn(f"FAIL: cannot load {path}:", output)
+                    self.assertIn(reason, output)
+
+    def test_cli_empty_removed_file_after_valid_findings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            current = Path(directory) / "current.json"
+            current.write_text(json.dumps(self.current), encoding="utf-8")
+            removed = Path(directory) / "removed.json"
+            removed.touch()
+            success, failure = self.run_cli(current, removed, expected=1).splitlines()
+            self.assertEqual(success, "OK: 1 tickers, 1 findings")
+            self.assertIn(f"FAIL: cannot load {removed}: Expecting value", failure)
+
+    def test_cli_unwritable_stdout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output.txt"
+            output.touch()
+            with output.open("rb") as read_only:
+                result = subprocess.run(
+                    [sys.executable, validate_data.__file__, validate_data.DEFAULT],
+                    stdout=read_only, stderr=subprocess.PIPE, text=True,
+                )
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertTrue(result.stderr.startswith("FAIL: cannot write to stdout:"), result.stderr)
+            self.assertEqual(len(result.stderr.splitlines()), 1)
+
     def test_cli_rejects_non_finite_json_numbers(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "current.json"

@@ -7,6 +7,7 @@ With no arguments both shipped files are checked. With only a findings path,
 removed.json is skipped.
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -158,4 +159,13 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        status = main()
+        sys.stdout.flush()
+    except OSError as error:
+        # Prevent a second failed flush at shutdown from changing the exit status to 120.
+        with open(os.devnull, "w") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+        print(f"FAIL: cannot write to stdout: {error}", file=sys.stderr)
+        status = 1
+    sys.exit(status)
