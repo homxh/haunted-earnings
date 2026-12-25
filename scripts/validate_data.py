@@ -24,6 +24,8 @@ def _claim_label(ids, index):
 
 
 def validate(data):
+    if not isinstance(data, dict):
+        return ["top level: expected a JSON object"]
     errors = []
     tickers = data.get("tickers")
     if not isinstance(tickers, list):
@@ -63,6 +65,8 @@ def validate(data):
 def validate_removed(data, categories=None):
     """Check the Graveyard dataset. `categories` (optional) is the set of
     category names from findings.json meta; removed entries must use them."""
+    if not isinstance(data, dict):
+        return ["removed top level: expected a JSON object"]
     errors = []
     tickers = data.get("tickers")
     if not isinstance(tickers, list):

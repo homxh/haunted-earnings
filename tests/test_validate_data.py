@@ -298,6 +298,39 @@ class ValidationTests(unittest.TestCase):
             self.assertTrue(result.stderr.startswith("FAIL: cannot write to stdout:"), result.stderr)
             self.assertEqual(len(result.stderr.splitlines()), 1)
 
+    def test_cli_rejects_non_object_json_roots(self):
+        with tempfile.TemporaryDirectory() as directory:
+            current = Path(directory) / "current.json"
+            current.write_text(json.dumps(self.current), encoding="utf-8")
+            invalid = Path(directory) / "invalid.json"
+            for root in (None, [], "text", 42, False):
+                invalid.write_text(json.dumps(root), encoding="utf-8")
+                with self.subTest(root=root, dataset="findings"):
+                    output = self.run_cli(invalid, current, expected=1)
+                    self.assertEqual(output.splitlines(), [
+                        "FAIL: top level: expected a JSON object",
+                        f"1 problem(s) in {invalid}",
+                    ])
+                with self.subTest(root=root, dataset="removed"):
+                    output = self.run_cli(current, invalid, expected=1)
+                    self.assertEqual(output.splitlines(), [
+                        "OK: 1 tickers, 1 findings",
+                        "FAIL: removed top level: expected a JSON object",
+                        f"1 problem(s) in {invalid}",
+                    ])
+
+    def test_cli_rejects_trailing_json_and_invalid_escapes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "current.json"
+            for payload, reason in (
+                (json.dumps(self.current) + "\n{}", "Extra data"),
+                (r'{"tickers": ["bad\q"]}', "Invalid \\escape"),
+            ):
+                with self.subTest(reason=reason):
+                    path.write_text(payload, encoding="utf-8")
+                    output = self.run_cli(path, expected=1)
+                    self.assertTrue(output.startswith(f"FAIL: cannot load {path}: {reason}"), output)
+
     def test_cli_rejects_non_finite_json_numbers(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "current.json"
