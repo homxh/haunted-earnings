@@ -64,6 +64,58 @@ test('ticker detail groups findings and toggles verbatim source evidence', async
   assert.equal(await card.locator('blockquote').count(), 0);
 });
 
+test('category rankings break ties alphabetically at the two-chip cutoff and keep group order', async t => {
+  const records = [
+    { ...lease, category: 'tax', finding: 'Tax increased' },
+    { ...lease, finding: 'Warehouse rent increased' },
+    debt,
+    { ...lease, finding: 'Office rent increased' },
+  ];
+  const page = await dashboard(t, '', { findings: {
+    meta: { display_tickers: 1, display_findings: 4, categories: { tax: 1, leases: 2, debt: 1 } },
+    tickers: [{ ticker: 'ABC', display_count: 4, findings_scored: 4, findings: records }],
+  } });
+  const card = page.locator('.ticker-card');
+  await card.waitFor();
+  assert.deepEqual(await card.locator('.chip').allTextContents(), ['leases', 'debt']);
+  assert.deepEqual(await page.locator('#category option').allTextContents(), [
+    'All categories', 'leases (2)', 'debt (1)', 'tax (1)',
+  ]);
+
+  await card.click();
+  await page.locator('#detail').waitFor();
+  const groups = page.locator('#detail details.group');
+  assert.deepEqual(await groups.locator('summary .chip').allTextContents(), ['leases', 'debt', 'tax']);
+  assert.deepEqual(await groups.locator('summary .count').allTextContents(), ['(2)', '(1)', '(1)']);
+  assert.deepEqual(await groups.first().locator('.finding-text').allTextContents(), [
+    'Warehouse rent increased', 'Office rent increased',
+  ]);
+});
+
+test('filtered findings retain ticker and record order and show numeric values without rounding', async t => {
+  const page = await dashboard(t, '#/?q=increased&cat=leases', { findings: {
+    meta: { display_tickers: 2, display_findings: 5, categories: { leases: 4, debt: 1 } },
+    tickers: [
+      { ticker: 'XYZ', display_count: 3, findings_scored: 3, findings: [
+        { ...lease, finding: 'Warehouse rent increased', numbers_covered: [-2.675, 0] },
+        debt,
+        { ...lease, finding: 'Office rent increased', numbers_covered: [2.675] },
+      ] },
+      { ticker: 'ABC', display_count: 2, findings_scored: 2, findings: [
+        { ...lease, finding: 'Rent decreased' },
+        { ...lease, finding: 'Annual rent increased', numbers_covered: [0.0049] },
+      ] },
+    ],
+  } });
+  const results = page.locator('#results');
+  await results.waitFor();
+  assert.equal(await page.textContent('#result-count'), '3 findings across all tickers');
+  assert.deepEqual(await results.locator('.finding-text').allTextContents(), [
+    'Warehouse rent increased', 'Office rent increased', 'Annual rent increased',
+  ]);
+  assert.deepEqual(await results.locator('.numbers li').allTextContents(), ['-2.675', '0', '2.675', '0.0049']);
+});
+
 test('current and removed figures keep zero, signs and exact decimal precision', async t => {
   const amounts = ['0.00', '-0.005', '1.005', '9007199254740993.01'];
   const record = { ...lease, numbers_covered: amounts };
@@ -143,6 +195,15 @@ test('timestamp searches round-trip a UTC offset and show verbatim date/time evi
   assert.deepEqual(await page.locator('#results .finding-text').allTextContents(), [datedLease.finding]);
   await page.locator('#results .expand').click();
   assert.equal(await page.locator('#results blockquote').textContent(), datedLease.quote);
+});
+
+test('empty Graveyard reports zero totals and clears current category options', async t => {
+  const page = await dashboard(t, '#/graveyard', { graveyard: { tickers: [] } });
+  await page.locator('#empty').waitFor();
+  assert.equal(await page.textContent('#result-count'),
+    '0 removed disclosures across 0 tickers · 0 true ghosts with no counterpart');
+  assert.deepEqual(await page.locator('#category option').allTextContents(), ['All categories']);
+  assert.equal(await page.locator('#graveyard .grave').count(), 0);
 });
 
 test('Graveyard distinguishes missing counterparts from current matches', async t => {
