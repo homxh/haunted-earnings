@@ -1,3 +1,4 @@
+from copy import deepcopy
 import json
 import subprocess
 import sys
@@ -33,6 +34,19 @@ class ValidationTests(unittest.TestCase):
     def test_valid_records_and_counterparts(self):
         self.assertEqual(validate_data.validate(self.current), [])
         self.assertEqual(validate_data.validate_removed(self.removed, {"leases"}), [])
+
+    def test_repeated_validation_preserves_inputs_and_diagnostics(self):
+        self.finding["quote"] = ""
+        self.match["quote"] = ""
+        for validate, data, location in (
+            (validate_data.validate, self.current, "ABC a,b"),
+            (validate_data.validate_removed, self.removed, "ABC a,b (removed)"),
+        ):
+            with self.subTest(dataset=validate.__name__):
+                original = deepcopy(data)
+                for _ in range(2):
+                    self.assertEqual(validate(data), [f"{location}: 'quote' missing or empty"])
+                    self.assertEqual(data, original)
 
     def test_empty_ticker_lists_with_zero_totals(self):
         self.assertEqual(validate_data.validate({

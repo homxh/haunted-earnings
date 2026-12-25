@@ -97,6 +97,30 @@ test('deep links combine case-insensitive search with a category and clear reset
   assert.equal(await page.inputValue('#search'), '');
 });
 
+test('live status suppresses consecutive equal counts but announces a returning count', async t => {
+  const page = await dashboard(t);
+  const status = page.locator('#live-status');
+  await status.filter({ hasText: '2 findings across 1 ticker' }).waitFor({ state: 'attached' });
+  await page.clock.install();
+  // Rewriting identical text can trigger another announcement, so observe DOM writes.
+  const announcements = await status.evaluateHandle(element => {
+    const messages = [];
+    new MutationObserver(() => messages.push(element.textContent))
+      .observe(element, { childList: true, characterData: true, subtree: true });
+    return messages;
+  });
+
+  for (const query of ['rent', 'interest', 'increased', 'rent']) {
+    await page.fill('#search', query);
+    await page.clock.fastForward(1000);
+  }
+  assert.deepEqual(await announcements.jsonValue(), [
+    '1 finding across all tickers',
+    '2 findings across all tickers',
+    '1 finding across all tickers',
+  ]);
+});
+
 test('timestamp searches round-trip a UTC offset and show verbatim date/time evidence', async t => {
   const timestamp = '2024-02-29T23:45:00+05:30';
   const datedLease = {
